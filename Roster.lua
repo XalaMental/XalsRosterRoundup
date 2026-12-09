@@ -424,6 +424,59 @@ function R:GetBirthday(guild, charName)
     return m and m.birthday or nil
 end
 
+-- Birthdays and guild anniversaries coming up within daysAhead days (0 =
+-- today), soonest first. A birthday is only ever what was typed in by hand.
+-- An anniversary needs a join date that can be trusted: one set by hand, or
+-- one the addon watched happen - a member who was already in the guild when
+-- the addon first looked has no real join date, so none is guessed. The
+-- first anniversary is one year after joining.
+function R:GetUpcomingDates(guild, daysAhead)
+    daysAhead = daysAhead or 7
+    local now = date("*t")
+    local today = time({ year = now.year, month = now.month, day = now.day, hour = 12 })
+    local function IsLeap(y) return (y % 4 == 0 and y % 100 ~= 0) or y % 400 == 0 end
+    -- Days until the next time this day/month comes round, and the year it
+    -- falls in. A 29 Feb counts as 28 Feb in years without one.
+    local function Next(day, month)
+        local y = now.year
+        for _ = 1, 2 do
+            local d = day
+            if month == 2 and d == 29 and not IsLeap(y) then d = 28 end
+            local away = math.floor((time({ year = y, month = month, day = d, hour = 12 }) - today) / 86400 + 0.5)
+            if away >= 0 then return away, y end
+            y = y + 1
+        end
+    end
+    local out = {}
+    for name, m in pairs(guild.members) do
+        local b = m.birthday
+        if b and b.day and b.month then
+            local away = Next(b.day, b.month)
+            if away and away <= daysAhead then
+                table.insert(out, { charName = name, kind = "birthday", daysAway = away,
+                    day = b.day, month = b.month, className = m.className })
+            end
+        end
+        if m.joinDateOverride or m.joinWitnessed then
+            local joined = R:GetJoinDate(guild, name)
+            if joined then
+                local jd = date("*t", joined)
+                local away, y = Next(jd.day, jd.month)
+                local years = y and (y - jd.year)
+                if away and away <= daysAhead and years and years >= 1 then
+                    table.insert(out, { charName = name, kind = "anniversary", daysAway = away,
+                        day = jd.day, month = jd.month, years = years, className = m.className })
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.daysAway ~= b.daysAway then return a.daysAway < b.daysAway end
+        return a.charName < b.charName
+    end)
+    return out
+end
+
 function R.FormatBirthday(day, month)
     if not day or not month then return "-" end
     return day .. " " .. (R.MONTH_NAMES[month] or "?")
@@ -497,6 +550,128 @@ function R:RemoveMember(guild, charName)
             m.linkedMain = nil
         end
     end
+end
+
+-- Former members -------------------------------------------------------------
+-- Someone who leaves keeps their whole record (notes, alt link, strikes and so
+-- on) in guild.formerMembers, with room to write down why they left. If they
+-- rejoin, the record is put back on them.
+local MAX_FORMER = 500
+
+-- What belongs to the person rather than to one stay in the guild. Join and
+-- promotion dates are left out: a rejoin starts those again.
+local KEPT_FIELDS = {
+    "nickname", "notes", "officerNote", "customNotes", "profession1", "profession2",
+    "reasons", "birthday", "strikes", "rankHistory", "pastStays",
+    "isMain", "confirmedMain", "linkedMain", "_fv", "_ft",
+}
+
+function R:GetFormerStore(guild)
+    if not guild.formerMembers then
+        guild.formerMembers = {}
+        -- Departures from before this list existed: only the basics survived.
+        for _, l in ipairs(guild.leavers or {}) do
+            if l.name and not guild.members[l.name] and not guild.formerMembers[l.name] then
+                guild.formerMembers[l.name] = {
+                    name = l.name, rank = l.rank, level = l.level, className = l.className,
+                    joinedAt = l.joinedAt, leftAt = l.leftAt, reason = "",
+                }
+            end
+        end
+    end
+    return guild.formerMembers
+end
+
+function R:RememberFormer(guild, m)
+    local store = R:GetFormerStore(guild)
+    local joinedAt = m.joinDateOverride
+    if not joinedAt and not m.joinDateUnknown then joinedAt = m.firstSeenTime end
+    store[m.charName] = {
+        name = m.charName, rank = m.rankName, level = m.level, className = m.className,
+        guid = m.guid, joinedAt = joinedAt, leftAt = time(), reason = "", record = m,
+    }
+    local count, oldestName, oldestAt = 0, nil, nil
+    for name, entry in pairs(store) do
+        count = count + 1
+        if not oldestAt or (entry.leftAt or 0) < oldestAt then
+            oldestName, oldestAt = name, entry.leftAt or 0
+        end
+    end
+    if count > MAX_FORMER then store[oldestName] = nil end
+end
+
+-- Gives a newly added member their old record back. Matched by name, or by
+-- GUID if they came back under a new name; a different character who only
+-- shares the name is left alone. Returns true when something was restored.
+function R:RestoreFormer(guild, m, guid)
+    local store = R:GetFormerStore(guild)
+    local key = m.charName
+    local entry = store[key]
+    if entry and entry.guid and guid and entry.guid ~= guid then entry = nil end
+    if not entry and guid then
+        for name, other in pairs(store) do
+            if other.guid == guid then key, entry = name, other break end
+        end
+    end
+    if not entry then return false end
+
+    local old = entry.record
+    if old then
+        for _, field in ipairs(KEPT_FIELDS) do
+            if old[field] ~= nil then m[field] = old[field] end
+        end
+        m.linkedMain = old.linkedMain
+        -- Their main has been forgotten or never existed: they come back as a
+        -- main instead of pointing at nobody.
+        if m.linkedMain and not guild.members[m.linkedMain] and not store[m.linkedMain] then
+            m.linkedMain, m.isMain, m.confirmedMain = nil, true, true
+        end
+        -- Officer sync treats these as untouched for the new stay.
+        for _, key2 in ipairs({ "joinov", "joinunk", "promov" }) do
+            if m._fv then m._fv[key2] = nil end
+            if m._ft then m._ft[key2] = nil end
+        end
+    end
+    m.pastStays = m.pastStays or {}
+    table.insert(m.pastStays, { joinedAt = entry.joinedAt, leftAt = entry.leftAt, reason = entry.reason })
+    while #m.pastStays > 5 do table.remove(m.pastStays, 1) end
+    store[key] = nil
+    return true
+end
+
+function R:SetFormerReason(guild, name, text)
+    local entry = R:GetFormerStore(guild)[name]
+    if entry then entry.reason = text or "" end
+end
+
+function R:ForgetFormer(guild, name)
+    R:GetFormerStore(guild)[name] = nil
+end
+
+-- Newest departure first.
+function R:GetFormerList(guild)
+    local out = {}
+    for _, entry in pairs(R:GetFormerStore(guild)) do table.insert(out, entry) end
+    table.sort(out, function(a, b)
+        if (a.leftAt or 0) ~= (b.leftAt or 0) then return (a.leftAt or 0) > (b.leftAt or 0) end
+        return a.name < b.name
+    end)
+    return out
+end
+
+-- Alts of a former member: still in the guild, or gone as well.
+function R:GetFormerAlts(guild, mainName)
+    local out = {}
+    for name, m in pairs(guild.members) do
+        if m.linkedMain == mainName then table.insert(out, name) end
+    end
+    for name, entry in pairs(R:GetFormerStore(guild)) do
+        if entry.record and entry.record.linkedMain == mainName then
+            table.insert(out, name .. " (left)")
+        end
+    end
+    table.sort(out)
+    return out
 end
 
 -- Returns only Main entries, for the condensed left-column list. This
@@ -769,7 +944,11 @@ function R:SyncFromLiveGuild()
                     m.rankName = rankName
                 else
                     m = R:AddMember(guild, shortName)
+                    local isReturning = R:RestoreFormer(guild, m, guid)
                     m.rankName = rankName
+                    -- Seen joining, so the join date is real (not just "first
+                    -- time this addon looked") and an anniversary can be trusted.
+                    if not silentJoins then m.joinWitnessed = true end
                     -- A banned name showing up as a brand-new member is
                     -- exactly what the ban list exists to catch - same
                     -- shape as GRM's own ban feature (confirmed
@@ -782,10 +961,13 @@ function R:SyncFromLiveGuild()
                             R:AddLogEntry(guild, "banrejoin", shortName .. " just rejoined the guild - they're on your ban list.")
                             print("|cffff3333[Roster Roundup]|r " .. shortName .. " just rejoined the guild - they're on your ban list.")
                         else
+                            local joinText = isReturning
+                                and (shortName .. " rejoined the guild - their saved record is back.")
+                                or (shortName .. " joined the guild.")
                             if isLoginPass then
-                                Away("join", shortName .. " joined the guild.")
+                                Away("join", joinText)
                             else
-                                R:AddLogEntry(guild, "join", shortName .. " joined the guild.")
+                                R:AddLogEntry(guild, "join", joinText)
                             end
                         end
                     end
@@ -919,6 +1101,7 @@ function R:SyncFromLiveGuild()
                 local gone = guild.members[charName]
                 -- Remembered for the Log page's recent-leavers list.
                 if gone then
+                    R:RememberFormer(guild, gone)
                     guild.leavers = guild.leavers or {}
                     table.insert(guild.leavers, 1, {
                         name = charName, joinedAt = gone.firstSeenTime, rank = gone.rankName,
