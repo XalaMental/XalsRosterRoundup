@@ -9,7 +9,7 @@
 --
 -- Priority when more than one is true at once (only one glow shows at a
 -- time): applications first (they need an actual decision), then new
--- members, then rank changes (informational). The tooltip always lists
+-- members, then rank changes (informational), then a birthday or anniversary. The tooltip always lists
 -- everything currently pending, not just whichever one is driving the
 -- glow color.
 XRR = XRR or {}
@@ -66,6 +66,28 @@ local ALERT_TYPES = {
         end,
         openTo = function() XRR.Options:OpenToGuildMaster() end,
         label = function(n) return n .. " rank change" .. (n == 1 and "" or "s") end,
+    },
+    {
+        -- A birthday or anniversary today. There is nothing to act on, so
+        -- opening the page marks today's as seen and the glow goes out.
+        key = "dates",
+        color = Brand.ALERT_COLOR_DATES,
+        getCount = function()
+            if XRR_DB.datesSeenOn == date("%Y-%m-%d") then return 0 end
+            local guild = CurrentGuild()
+            if not guild then return 0 end
+            local n = 0
+            for _, u in ipairs(R:GetUpcomingDates(guild, 0)) do
+                if u.daysAway == 0 then n = n + 1 end
+            end
+            return n
+        end,
+        openTo = function()
+            XRR_DB.datesSeenOn = date("%Y-%m-%d")
+            XRR.Options:OpenToGuildMaster()
+            XRR.RosterAlertIcon:UpdateVisibility()
+        end,
+        label = function(n) return n .. " birthday" .. (n == 1 and "" or "s") .. " or anniversar" .. (n == 1 and "y" or "ies") .. " today" end,
     },
 }
 
