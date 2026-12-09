@@ -41,7 +41,9 @@ local FH = 680
 -- Resize bounds (2026-09-22, "people like to do that") - min keeps the
 -- Roster page's member list + profile card from folding on top of each
 -- other, max is just a sane cap, not a hard technical limit.
-local MIN_FW, MIN_FH = FW - 150, 460
+-- 620 is what the sidebar needs with the Recruitment pages open: every link
+-- plus the Discord logo, without running off the bottom.
+local MIN_FW, MIN_FH = FW - 150, 620
 local MAX_FW, MAX_FH = 1400, 1000
 
 -- Manual "selected" color toggle for link-style radio-group/tab buttons
@@ -400,9 +402,52 @@ local function BuildOverviewCard(body, W, y)
     return y
 end
 
+-- Birthdays and Anniversaries: who has one in the next 7 days. Only shows
+-- when there is something to show. Birthdays are the ones typed in by hand;
+-- anniversaries need a join date that can be trusted (see Roster.lua).
+local function BuildDatesCard(body, W, y, guild)
+    local upcoming = R:GetUpcomingDates(guild, 7)
+    if #upcoming == 0 then return y end
+    local card = NewCard(body, y, W, "Birthdays and Anniversaries")
+    local shown = math.min(#upcoming, 8)
+    for i = 1, shown do
+        local u = upcoming[i]
+        local nameFs = card:CreateFontString(nil, "OVERLAY")
+        nameFs:SetFont(Brand.BODY_FONT_PATH, 14, "")
+        nameFs:SetTextColor(Brand.BODY_TEXT_COLOR[1], Brand.BODY_TEXT_COLOR[2], Brand.BODY_TEXT_COLOR[3])
+        nameFs:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -card.cy)
+        nameFs:SetText(u.charName)
+
+        local what
+        if u.kind == "birthday" then
+            what = "Birthday"
+        else
+            what = u.years .. (u.years == 1 and " year" or " years") .. " in the guild"
+        end
+        local when = u.daysAway == 0 and "today"
+            or u.daysAway == 1 and "tomorrow"
+            or ("in " .. u.daysAway .. " days (" .. R.FormatBirthday(u.day, u.month) .. ")")
+        local infoFs = card:CreateFontString(nil, "OVERLAY")
+        infoFs:SetFont(Brand.BODY_FONT_PATH, 12, "")
+        local c = u.daysAway == 0 and Brand.ALERT_COLOR_DATES or Brand.DESC_COLOR
+        infoFs:SetTextColor(c[1], c[2], c[3])
+        infoFs:SetPoint("LEFT", nameFs, "RIGHT", 12, 0)
+        infoFs:SetText(what .. " " .. when)
+        card.cy = card.cy + 24
+    end
+    if #upcoming > shown then
+        local more = Brand.BodyFS(card, "+" .. (#upcoming - shown) .. " more this week", 12)
+        more:SetTextColor(Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3])
+        more:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -card.cy)
+        card.cy = card.cy + 22
+    end
+    return FinishCard(card, y)
+end
+
 local function BuildOfficerToolCards(body, W, y, guild)
     local card
 
+    y = BuildDatesCard(body, W, y, guild)
     -- Ready for Promotion (only if this rank can promote) -------------------------------
     if CanGuildPromote and CanGuildPromote() then
         card = NewCard(body, y, W, "Ready for Promotion")
@@ -2346,6 +2391,227 @@ local function BuildLog(content)
     footer:SetText("Total Entries: " .. #R:GetLog(guild))
 end
 
+-- ── Former Members ───────────────────────────────────────────────────
+-- Everyone who has left, newest first, with what was known about them and a
+-- box for why they left. Officers only: it holds officer notes.
+local formerSearch = ""
+local formerOpen = {}
+local FORMER_SHOWN = 40
+
+local function FormerLine(card, W, text)
+    local fs = GreyFS(card, text, 13)
+    fs:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -card.cy)
+    fs:SetWidth(W - 28)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(true)
+    card.cy = card.cy + math.max(fs:GetStringHeight(), 14) + 6
+end
+
+local function FormerDetails(card, W, guild, entry)
+    local m = entry.record
+    if not m then
+        FormerLine(card, W, "Left before this list existed, so no notes were kept.")
+    else
+        local function Add(label, value)
+            if value and value ~= "" then FormerLine(card, W, label .. ": " .. value) end
+        end
+        Add("Nickname", m.nickname)
+        Add("Note", m.notes)
+        Add("Officer's note", m.officerNote)
+        Add("Custom notes", m.customNotes)
+        local professions = {}
+        if m.profession1 and m.profession1 ~= "" then table.insert(professions, m.profession1) end
+        if m.profession2 and m.profession2 ~= "" then table.insert(professions, m.profession2) end
+        Add("Professions", table.concat(professions, ", "))
+        if m.birthday then Add("Birthday", R.FormatBirthday(m.birthday.day, m.birthday.month)) end
+        Add("Alt of", m.linkedMain)
+        Add("Alts", table.concat(R:GetFormerAlts(guild, entry.name), ", "))
+        for _, s in ipairs(m.strikes or {}) do
+            FormerLine(card, W, "Strike, " .. R.FormatDate(s.at) .. ": " .. (s.text or ""))
+        end
+        for _, h in ipairs(m.rankHistory or {}) do
+            FormerLine(card, W, R.FormatDate(h.time) .. ": " .. tostring(h.from) .. " to " .. tostring(h.to))
+        end
+        for _, stay in ipairs(m.pastStays or {}) do
+            local why = (stay.reason and stay.reason ~= "") and (" - " .. stay.reason) or ""
+            FormerLine(card, W, "Earlier stay: left " .. R.FormatDate(stay.leftAt) .. why)
+        end
+    end
+end
+
+local function BuildFormer(content)
+    local guild = R:GetCurrentGuild()
+
+    local header = Brand.FS(content, "Former Members", Brand.TITLE_FONT_PATH, 22, "OUTLINE",
+        Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
+    header:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+    Brand.DrawDivider(content, 0, 30, CONTENT_W)
+
+    local blocked
+    if not guild then
+        blocked = "Log in with your guild character to sync your roster first."
+    elseif not R:HasOfficerAccess(guild) then
+        blocked = "Only officers and the Guild Master can access this page."
+    end
+    if blocked then
+        local msg = content:CreateFontString(nil, "OVERLAY")
+        msg:SetFont(Brand.BODY_FONT_PATH, 15, "")
+        msg:SetTextColor(Brand.BODY_TEXT_COLOR[1], Brand.BODY_TEXT_COLOR[2], Brand.BODY_TEXT_COLOR[3])
+        msg:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -46)
+        msg:SetWidth(CONTENT_W)
+        msg:SetJustifyH("LEFT")
+        msg:SetWordWrap(true)
+        msg:SetText(blocked)
+        return
+    end
+
+    local searchCard = CreateFrame("Frame", nil, content)
+    searchCard:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -42)
+    searchCard:SetSize(CONTENT_W - 4, 40)
+    Brand.ApplyCardBackground(searchCard)
+    Brand.DrawBorder(searchCard, 0)
+
+    local searchBox = CreateFrame("EditBox", nil, searchCard, "InputBoxTemplate")
+    searchBox:SetSize(220, 20)
+    searchBox:SetPoint("LEFT", searchCard, "LEFT", 14, 0)
+    searchBox:SetAutoFocus(false)
+    searchBox:SetText(formerSearch)
+    local hint = searchBox:CreateFontString(nil, "OVERLAY")
+    hint:SetFont(Brand.BODY_FONT_PATH, 12, "")
+    hint:SetTextColor(Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3])
+    hint:SetPoint("LEFT", searchBox, "LEFT", 4, 0)
+    hint:SetText("Search names or reasons...")
+    hint:SetShown(formerSearch == "")
+    local function ApplySearch(self)
+        local text = self:GetText():lower()
+        if text == formerSearch then return end
+        formerSearch = text
+        O:RefreshCurrentSection(true)
+    end
+    searchBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    searchBox:SetScript("OnEditFocusGained", function() hint:Hide() end)
+    searchBox:SetScript("OnEditFocusLost", ApplySearch)
+    searchBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+    local TOP = 92
+    local BOTTOM_CLEARANCE = 40
+    local viewportHeight = content:GetHeight() - TOP - BOTTOM_CLEARANCE
+
+    local scrollFrame = CreateFrame("ScrollFrame", nil, content)
+    scrollFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -TOP)
+    scrollFrame:SetSize(CONTENT_W, viewportHeight)
+    local body = CreateFrame("Frame", nil, scrollFrame)
+    body:SetWidth(CONTENT_W)
+    scrollFrame:SetScrollChild(body)
+
+    local W = CONTENT_W - 4
+    local y = 0
+    local all = R:GetFormerList(guild)
+    local matches = {}
+    for _, entry in ipairs(all) do
+        if formerSearch == "" or entry.name:lower():find(formerSearch, 1, true)
+            or (entry.reason or ""):lower():find(formerSearch, 1, true) then
+            table.insert(matches, entry)
+        end
+    end
+
+    if #matches == 0 then
+        local none = GreyFS(body, #all == 0 and "Nobody has left since this list started." or "No match.", 14)
+        none:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -y)
+        y = y + 30
+    end
+
+    for i = 1, math.min(#matches, FORMER_SHOWN) do
+        local entry = matches[i]
+        local open = formerOpen[entry.name]
+        local card = NewCard(body, y, W, entry.name)
+
+        local toggle = Brand.MakeTextLink(card, open and "Hide" or "Details", function()
+            formerOpen[entry.name] = not formerOpen[entry.name]
+            O:RefreshCurrentSection()
+        end)
+        toggle:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -4)
+
+        local who = {}
+        if entry.rank then table.insert(who, entry.rank) end
+        if entry.level then
+            table.insert(who, "level " .. entry.level .. (entry.className and (" " .. entry.className) or ""))
+        end
+        table.insert(who, "joined " .. (entry.joinedAt and R.FormatDate(entry.joinedAt) or "unknown"))
+        table.insert(who, "left " .. R.FormatDate(entry.leftAt))
+        FormerLine(card, W, table.concat(who, "  -  "))
+        if R:IsBanned(guild, entry.name) then
+            local why = guild.bans[entry.name].reason
+            FormerLine(card, W, "On the ban list" .. ((why and why ~= "") and (": " .. why) or "."))
+        end
+
+        if open then
+            FormerDetails(card, W, guild, entry)
+            local label = AccentFS(card, "Why they left", 12)
+            label:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -card.cy)
+            card.cy = card.cy + 20
+            local edit = MakeWrapBox(card, 54, entry.reason, 200)
+            edit:SetScript("OnTextChanged", function(self, userInput)
+                if userInput then R:SetFormerReason(guild, entry.name, self:GetText()) end
+            end)
+            local armed = false
+            local forget
+            forget = Brand.MakeTextLink(card, "Forget this person", function()
+                if not armed then
+                    armed = true
+                    forget.label:SetText("Click again to forget")
+                    forget:SetWidth(forget.label:GetStringWidth() + 8)
+                    return
+                end
+                R:ForgetFormer(guild, entry.name)
+                formerOpen[entry.name] = nil
+                O:RefreshCurrentSection()
+            end)
+            forget:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -card.cy)
+            card.cy = card.cy + 26
+        elseif entry.reason and entry.reason ~= "" then
+            FormerLine(card, W, "Why they left: " .. entry.reason)
+        end
+        y = FinishCard(card, y)
+    end
+    body:SetHeight(math.max(viewportHeight, y))
+
+    local bar = GetOrCreateSectionScrollbar()
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", frame.vDivider, "TOPRIGHT", 11, -TOP)
+    bar:SetHeight(viewportHeight)
+    bar:Show()
+
+    local thumbSlider = bar.thumbSlider
+    local suppress = false
+    thumbSlider:SetScript("OnValueChanged", function(_, value)
+        if suppress then return end
+        scrollFrame:SetVerticalScroll(value)
+    end)
+    scrollFrame:EnableMouseWheel(true)
+    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
+        thumbSlider:SetValue(thumbSlider:GetValue() - delta * 40)
+    end)
+    local maxScroll = math.max(0, y - viewportHeight)
+    suppress = true
+    thumbSlider:SetMinMaxValues(0, maxScroll)
+    thumbSlider:SetValue(0)
+    suppress = false
+    scrollFrame:SetVerticalScroll(0)
+    if maxScroll <= 0 then
+        bar:Hide()
+    else
+        thumbSlider:GetThumbTexture():SetHeight(math.max(20, viewportHeight * viewportHeight / y))
+    end
+
+    local footer = content:CreateFontString(nil, "OVERLAY")
+    footer:SetFont(Brand.BODY_FONT_PATH, 12, "")
+    footer:SetTextColor(Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3])
+    footer:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 4, 8)
+    footer:SetText("Former members: " .. #all
+        .. (#matches > FORMER_SHOWN and ("  -  showing " .. FORMER_SHOWN .. ", search to find the rest") or ""))
+end
+
 -- ── Mains / Alts ─────────────────────────────────────────────────────
 -- Where mains/alts actually get assigned/linked ("it's not just listing
 -- them" - the Roster page's own Player Alts list is read-only, this is the
@@ -4017,6 +4283,7 @@ sections["Applications"] = BuildApplications
 sections["Roster"] = BuildRoster
 sections["Log"] = BuildLog
 sections["Mains / Alts"] = BuildMainsAlts
+sections["Former Members"] = BuildFormer
 sections["Text"] = BuildText
 sections["Display"] = BuildDisplay
 sections["Backup"] = BuildBackup
@@ -4231,7 +4498,7 @@ local function CreateFramework()
     -- landing page anymore now that Guild Master leads).
     local sectionNames = {
         "Guild Master", "Officer", "Recruitment", "Search", "Ads", "Stats", "Applications", "Roster", "Log",
-        "Mains / Alts", "Display", "Text", "Backup", "About",
+        "Mains / Alts", "Former Members", "Display", "Text", "Backup", "About",
     }
     local y = -32
     for _, name in ipairs(sectionNames) do
