@@ -27,6 +27,8 @@ It gives a Guild Master (or any officer) real tools for running a guild: notes o
 ✅ **Applications** — review pending Guild Finder applicants and Accept, Decline, or Whisper them, with an optional automatic whisper on accept.
 ✅ **Member profiles and Mains / Alts** — Note, Officer's Note, custom notes, and dates for anyone the addon didn't see join. A star marks a confirmed Main, and linked alts sit right next to it.
 ✅ **Activity Log** — every join, departure, promotion, demotion, level-up, note change, returning member, and banned-name rejoin, searchable and filterable, with a 7- and 30-day summary, who left most recently and what rank they held, and an export you can paste into a spreadsheet.
+✅ **Former Members** — for officers: everyone who has left, with their notes, alts, strikes, and rank history kept, a box for why they left, and their record put back if they rejoin.
+✅ **Birthdays and anniversaries** — a card on the Guild Master and Officer pages showing who has one in the next 7 days, and the alert icon glows green on the day.
 ✅ **Backups** — a safety copy of your guild data about once a day, one-click restore, and Export / Import to move it between computers.
 ✅ **Floating alert icon and mouseover card** — the icon lights up for a pending application, an unreviewed member, or a rank change, and hovering a name in Blizzard's guild roster shows an instant profile card.
 ✅ **Six skins and your own colors** — pick a palette (Crimson, Ember, Bronze, Midnight, Indigo, or the light Parchment), then tune the accent, background, and any installed font, with size, outline, and shadow options.
@@ -46,10 +48,7 @@ It gives a Guild Master (or any officer) real tools for running a guild: notes o
 
 ## 🚧 In the works
 
-*Not in the addon yet:*
-
-- **WoW: Forever support** — being built and tested. Forever limits what addons can do with guilds, so recruiting there is whisper-only and invites go through the game's own right-click menu.
-- Suggestions welcome on [Discord](https://discord.gg/9SwrQDJeCe).
+Nothing currently scoped - suggestions welcome on [Discord](https://discord.gg/9SwrQDJeCe).
 
 ---
 
