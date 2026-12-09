@@ -54,6 +54,7 @@ Brand.DEFAULT_BG = { 0.012, 0.011, 0.024 }
 -- Application alerts use Brand.ACCENT itself (the flagship/original one).
 Brand.ALERT_COLOR_NEW_MEMBER = { 0.25, 0.55, 0.95 } -- blue
 Brand.ALERT_COLOR_RANK_CHANGE = { 0.65, 0.30, 0.85 } -- purple
+Brand.ALERT_COLOR_DATES = { 0.25, 0.78, 0.45 } -- green - a birthday or guild anniversary today
 Brand.ALERT_COLOR_BAN_REJOIN = { 1.0, 0.2, 0.2 } -- red - a banned name rejoining, the most urgent of the four
 
 -- Confirmed color for the window title, the header divider directly under
