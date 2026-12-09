@@ -27,22 +27,15 @@ local Brand = XRR.BrandStyle
 -- ── Update this block every release to match CHANGELOG.md ──────
 -- (no "version" field here on purpose - see note above)
 W.WHATS_NEW = {
-    date = "November 15, 2026",
-    intro = "I started playing on WoW Forever and Roster Roundup had a rough time there - my roster filled up with people from guilds I'd left, and guild invites from Recruit Next got blocked. This update starts making it work properly there, and adds a few things I wanted along the way.",
+    date = "December 9, 2026",
+    intro = "Two things I kept running into while running a guild: someone leaves and comes back and everything I knew about them is gone, and I miss birthdays and guild anniversaries unless I happen to look. This update fixes both.",
     sections = {
         { heading = "New", items = {
-            "A Recruit Replies box that collects the whispers you sent and every answer. Right-click a name for the game's own menu, including Invite to Guild.",
-            "A Backup page: a safety copy of your guild data about once a day, one-click restore, and Export / Import.",
-            "A Log summary with joins and leaves over 7 and 30 days, who left recently, and an export for spreadsheets.",
-            "Six skins to pick from on the Display page.",
-            "Unguilded players you run into can become recruit candidates, and your guild's class mix shows on the class filter.",
+            "A Former Members page for officers: everyone who has left, with their notes, alts, strikes and rank history kept, and a box for why they left. If they rejoin, their record comes back.",
+            "A Birthdays and Anniversaries card on the Guild Master and Officer pages, showing the next 7 days. The alert icon glows green on the day itself.",
         } },
         { heading = "Changed", items = {
-            "On Forever, Recruit Next whispers and you invite from the right-click menu, since addons can't send guild invites there.",
-        } },
-        { heading = "Fixed", items = {
-            "A scrambled roster read no longer fills your roster and log with other guilds' members.",
-            "This window and the Log filters no longer run past their edges.",
+            "The main window can no longer be made so short that the sidebar runs off the bottom.",
         } },
     },
 }
