@@ -1,5 +1,20 @@
 # Xal's Roster Roundup - Changelog
 
+## 1.5.0 - December 9, 2026
+
+Two things I kept running into while running a guild. When someone leaves and then comes back, everything I knew about them is gone, and I can never remember why they left in the first place. And I miss birthdays and guild anniversaries unless I happen to look. So Roster Roundup now keeps a Former Members list with their notes and a place to write down why they left, and it shows you who has a birthday or an anniversary coming up. Thanks for being part of the Xal family.
+
+### 🆕 New
+- A Former Members page for officers - everyone who has left, newest first, with their notes, alts, strikes, and rank history kept and a box for why they left. If someone rejoins, their old record is put back on them, with the earlier stay noted. You can search by name or reason, and forget a person for good.
+- A Birthdays and Anniversaries card at the top of the Guild Master and Officer pages, showing everyone with one in the next 7 days. Anniversaries only show for members whose join date can be trusted - one you set by hand, or one the addon watched happen.
+- The floating alert icon glows green on the day itself, and opening it clears the glow for that day.
+
+### 🔧 Fixed
+- The main window can no longer be dragged short enough for the sidebar to run off the bottom.
+
+### ⚙️ Under the hood
+- Members now remember whether their join was actually seen, which is what makes anniversaries trustworthy.
+
 ## 1.4.0 - November 15, 2026
 
 I started playing on WoW Forever, and Roster Roundup had a rough time there. My roster filled up with people from guilds I'd left, the guild invite from Recruit Next just got blocked, and a few windows spilled past their edges. So this update is me making it work properly there, and fixing the ugly parts I ran into along the way. Recruiting is now whisper-first, with a little reply box that collects the answers so you can right-click a name and invite from the game's own menu. While I was in there I added a backup page, a bigger activity log, and six skins to pick from. Thanks for being part of the Xal family.
