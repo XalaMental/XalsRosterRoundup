@@ -13,6 +13,8 @@
 *   **Applications:** Review pending Guild Finder applicants and Accept, Decline, or Whisper them.
 *   **Member profiles and Mains / Alts:** Note, Officer's Note, custom notes, dates set by hand, a star for confirmed mains, and linked alts shown next to them.
 *   **Activity Log:** Joins, departures, promotions, demotions, level-ups, note changes, returning members, and banned-name rejoins - searchable and filterable, with a 7- and 30-day summary, a recent-leavers list, and an export for spreadsheets.
+*   **Former Members (officers):** Everyone who has left, with their notes, alts, strikes, and rank history kept, a box for why they left, and their record put back if they rejoin.
+*   **Birthdays and anniversaries:** A card on the Guild Master and Officer pages showing who has one in the next 7 days; the alert icon glows green on the day.
 *   **Backups:** A safety copy of your guild data about once a day, one-click restore, and Export / Import.
 *   **Alert icon and mouseover card:** A floating icon for pending applications, unreviewed members, and rank changes, and a profile card when you hover a name in Blizzard's guild roster.
 *   **Skins and customization:** Six skins (Crimson, Ember, Bronze, Midnight, Indigo, Parchment), plus accent color, background, and any installed font.
